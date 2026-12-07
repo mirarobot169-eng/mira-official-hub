@@ -21,6 +21,12 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: "11.0"
+          packages: |
+            platform-tools
+            platforms;android-34
+            build-tools;34.0.0
 
       - name: Create minimal Android WebView project
         run: |
@@ -33,67 +39,76 @@ jobs:
 
           cat << 'EOF' > build.gradle
           plugins {
-              id 'com.android.application' version '8.2.2' apply false
+            id 'com.android.application' version '8.2.2' apply false
           }
           EOF
 
           cat << 'EOF' > app/build.gradle
           plugins {
-              id 'com.android.application'
+            id 'com.android.application'
           }
 
           android {
-              namespace "com.xyros.mira"
-              compileSdk 34
+            namespace "com.xyros.mira"
+            compileSdk 34
 
-              defaultConfig {
-                  applicationId "com.xyros.mira"
-                  minSdk 23
-                  targetSdk 34
-                  versionCode 1
-                  versionName "1.0"
-              }
+            defaultConfig {
+              applicationId "com.xyros.mira"
+              minSdk 24
+              targetSdk 34
+              versionCode 1
+              versionName "1.0"
+            }
 
-              buildTypes {
-                  release {
-                      minifyEnabled false
-                  }
-                  debug {
-                      minifyEnabled false
-                  }
+            buildTypes {
+              release {
+                minifyEnabled false
+                proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
               }
+            }
+
+            compileOptions {
+              sourceCompatibility JavaVersion.VERSION_17
+              targetCompatibility JavaVersion.VERSION_17
+            }
           }
 
           dependencies {
-              implementation 'androidx.appcompat:appcompat:1.6.1'
+            implementation 'androidx.appcompat:appcompat:1.6.1'
+            implementation 'androidx.webkit:webkit:1.9.0'
           }
+          EOF
+
+          cat << 'EOF' > proguard-rules.pro
+          -keep class com.xyros.mira.** { *; }
           EOF
 
           cat << 'EOF' > app/src/main/AndroidManifest.xml
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <uses-permission android:name="android.permission.INTERNET" />
-              <application
-                  android:label="MIRA AI Hub"
-                  android:usesCleartextTraffic="true"
-                  android:theme="@style/Theme.AppCompat.Light.NoActionBar">
-                  <activity
-                      android:name=".MainActivity"
-                      android:exported="true">
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
-                      </intent-filter>
-                  </activity>
-              </manifest>
+            <uses-permission android:name="android.permission.INTERNET" />
+
+            <application
+              android:label="MIRA Official Hub"
+              android:usesCleartextTraffic="true"
+              android:theme="@style/Theme.AppCompat.Light.NoActionBar">
+              <activity
+                android:name=".MainActivity"
+                android:exported="true">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN" />
+                  <category android:name="android.intent.category.LAUNCHER" />
+                </intent-filter>
+              </activity>
+            </application>
           </manifest>
           EOF
 
           cat << 'EOF' > app/src/main/res/layout/activity_main.xml
           <?xml version="1.0" encoding="utf-8"?>
           <WebView xmlns:android="http://schemas.android.com/apk/res/android"
-              android:id="@+id/miraWebView"
-              android:layout_width="match_parent"
-              android:layout_height="match_parent" />
+            android:id="@+id/webview"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
           EOF
 
           cat << 'EOF' > app/src/main/java/com/xyros/mira/MainActivity.java
@@ -106,29 +121,41 @@ jobs:
           import androidx.appcompat.app.AppCompatActivity;
 
           public class MainActivity extends AppCompatActivity {
-              @Override
-              protected void onCreate(Bundle savedInstanceState) {
-                  super.onCreate(savedInstanceState);
-                  setContentView(R.layout.activity_main);
+            private WebView webView;
 
-                  WebView webView = findViewById(R.id.miraWebView);
-                  WebSettings settings = webView.getSettings();
-                  settings.setJavaScriptEnabled(true);
-                  settings.setDomStorageEnabled(true);
-                  settings.setMediaPlaybackRequiresUserGesture(false);
-                  webView.setWebViewClient(new WebViewClient());
-                  webView.loadUrl("https://mirahumanoidrobot.blogspot.com");
+            @Override
+            protected void onCreate(Bundle savedInstanceState) {
+              super.onCreate(savedInstanceState);
+              setContentView(R.layout.activity_main);
+
+              webView = findViewById(R.id.webview);
+              WebSettings settings = webView.getSettings();
+              settings.setJavaScriptEnabled(true);
+              settings.setDomStorageEnabled(true);
+
+              webView.setWebViewClient(new WebViewClient());
+              webView.loadUrl("https://mirahumanoidrobot.blogspot.com");
+            }
+
+            @Override
+            public void onBackPressed() {
+              if (webView != null && webView.canGoBack()) {
+                webView.goBack();
+              } else {
+                super.onBackPressed();
               }
+            }
           }
           EOF
 
       - name: Generate Gradle Wrapper and Build APK
         run: |
-          gradle wrapper --gradle-version 8.4 --distribution-type all
-          ./gradlew assembleDebug
+          gradle wrapper --gradle-version 8.4 --distribution-type bin --no-daemon
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mira-official-hub-apk
+          name: MIRA-Official-Hub-APK
           path: app/build/outputs/apk/debug/app-debug.apk
